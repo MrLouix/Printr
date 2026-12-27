@@ -63,6 +63,11 @@ const PRINTER_STATES = {
     banner: () => T('L’imprimante n’a plus de papier : les tickets attendront un nouveau rouleau.', 'The printer is out of paper: tickets will wait for a new roll.'),
     queued: () => T('Plus de papier : le ticket sortira dès qu’un rouleau sera remis.', 'Out of paper: the ticket will come out as soon as a roll is put back.'),
   },
+  wrong_roll: {
+    emoji: '🏷️', label: () => T('Mauvais rouleau', 'Wrong roll'),
+    banner: () => T('Rouleau 62 mm continu requis : les tickets attendront qu’il soit posé.', '62 mm continuous roll required: tickets will wait until it is loaded.'),
+    queued: () => T('Rouleau 62 mm continu requis : le ticket sortira dès qu’il sera posé.', '62 mm continuous roll required: the ticket will come out as soon as it is loaded.'),
+  },
 };
 const printerState = (code) => PRINTER_STATES[code] || PRINTER_STATES.missing;
 

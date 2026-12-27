@@ -21,6 +21,7 @@ mod doc;
 mod draw;
 mod guard;
 mod hass;
+mod labelburg;
 mod mqtt;
 mod net;
 mod output;
@@ -383,31 +384,32 @@ fn main() -> ExitCode {
     }
 }
 
-/// Destination des octets : `--tcp`, `--dump` ou `--device` ; sinon `$PRINTR_TCP` (imprimante
+/// Destination des octets : `--tcp`, `--dump` ou `--device` ; sinon `$PRINTR_LABELBURG`, `$PRINTR_TCP` (imprimante
 /// réseau), `$PRINTR_DEVICE`, ou le lien /dev/tm88 de la règle udev s'il existe, sinon
 /// /dev/usb/lp0. Les options l'emportent sur l'environnement.
-fn target(cli: &Cli) -> Target {
+fn target(cli: &Cli) -> Result<Target> {
     let env = |name| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
     if let Some(path) = &cli.png {
-        return Target::Png(path.clone());
+        return Ok(Target::Png(path.clone()));
     }
-    match (&cli.tcp, &cli.dump, &cli.device) {
+    Ok(match (&cli.tcp, &cli.dump, &cli.device) {
         (Some(addr), _, _) => Target::Tcp(addr.clone()),
         (_, Some(path), _) => Target::Dump(path.clone()),
         (_, _, Some(device)) => Target::Device(device.clone()),
-        _ => match (env("PRINTR_TCP"), env("PRINTR_DEVICE")) {
-            (Some(addr), _) => Target::Tcp(addr),
-            (None, Some(device)) => Target::Device(device.into()),
-            (None, None) if Path::new("/dev/tm88").exists() => Target::Device("/dev/tm88".into()),
-            (None, None) => Target::Device("/dev/usb/lp0".into()),
+        _ => match (labelburg::Labelburg::from_env()?, env("PRINTR_TCP"), env("PRINTR_DEVICE")) {
+            (Some(server), ..) => Target::Labelburg(server),
+            (None, Some(addr), _) => Target::Tcp(addr),
+            (None, None, Some(device)) => Target::Device(device.into()),
+            (None, None, None) if Path::new("/dev/tm88").exists() => Target::Device("/dev/tm88".into()),
+            (None, None, None) => Target::Device("/dev/usb/lp0".into()),
         },
-    }
+    })
 }
 
 fn run(cli: Cli) -> Result<()> {
     let start = Instant::now();
-    let target = target(&cli);
-    if matches!(target, Target::Png(_)) {
+    let target = target(&cli)?;
+    if target.is_label_printer() {
         raster::use_label_printer();
     }
 

@@ -451,7 +451,7 @@ PRINTR_MQTT_DISCOVERY=homeassistant                               # facultatif :
 | `printr/shopping` | vers Printr | des articles pour la liste de courses, un par ligne |
 | `printr/paper/roll` | vers Printr | un rouleau neuf est posé (facultatif : sa longueur en mètres) |
 | `printr/result` | de Printr | l'issue de chaque message : `printed`, `queued`, `stalled`, `added` ou `error` |
-| `printr/status` | de Printr, retenu | `printer_ready`, `printer_status` (`ready`, `cover_open`, `paper_out`, `missing`), `stalled`, `queued`, `paper` (jauge : `remaining_mm`, `percent`, `low`…), `last_ticket`, `version` |
+| `printr/status` | de Printr, retenu | `printer_ready`, `printer_status` (`ready`, `cover_open`, `paper_out`, `wrong_roll`, `missing`), `stalled`, `queued`, `paper` (jauge : `remaining_mm`, `percent`, `low`…), `last_ticket`, `version` |
 | `printr/availability` | de Printr, retenu | `online`, ou `offline` quand Printr disparaît |
 
 ```sh
@@ -522,7 +522,7 @@ Avec l'[intégration MQTT](https://www.home-assistant.io/integrations/mqtt/) bra
 Printr apparaît tout seul dans Home Assistant comme un appareil **Printr** (découverte MQTT), sans rien
 configurer :
 
-- des **capteurs** : état de l'imprimante (`ready`, `cover_open`, `paper_out`, `missing`), problème,
+- des **capteurs** : état de l'imprimante (`ready`, `cover_open`, `paper_out`, `wrong_roll`, `missing`), problème,
   papier restant (% et mètres), papier presque fini, tickets en attente, dernier ticket ;
 - un bouton **Nouveau rouleau**, et un champ **Imprimer un texte** ;
 - **un bouton par ticket partagé**, ajouté, renommé ou retiré au fil des tickets.

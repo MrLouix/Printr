@@ -18,6 +18,7 @@ use escpos::utils::{PageCode, Protocol};
 
 use crate::doc::Doc;
 use crate::i18n::t;
+use crate::labelburg::Labelburg;
 
 pub enum Target {
     Device(PathBuf),
@@ -25,6 +26,8 @@ pub enum Target {
     Dump(PathBuf),
     /// Le ticket dessiné en image pour une étiqueteuse, dans un fichier PNG.
     Png(PathBuf),
+    /// Une étiqueteuse pilotée par Labelburg.
+    Labelburg(Labelburg),
 }
 
 impl std::fmt::Display for Target {
@@ -32,6 +35,7 @@ impl std::fmt::Display for Target {
         match self {
             Target::Device(path) => write!(f, "{}", path.display()),
             Target::Tcp(addr) => write!(f, "tcp://{addr}"),
+            Target::Labelburg(server) => write!(f, "Labelburg ({})", server.url()),
             Target::Dump(path) | Target::Png(path) => write!(f, "{} ({})", path.display(), t("fichier", "file")),
         }
     }
@@ -43,6 +47,11 @@ impl Target {
         self.write(&self.render(doc, cut)?)
     }
 
+    /// La destination reçoit le ticket dessiné en image, à la largeur d'une étiqueteuse.
+    pub fn is_label_printer(&self) -> bool {
+        matches!(self, Target::Png(_) | Target::Labelburg(_))
+    }
+
     /// Le ticket dans le format de la destination, à passer à `write`.
     pub fn render(&self, doc: &Doc, cut: bool) -> Result<Vec<u8>> {
         match self {
@@ -51,13 +60,20 @@ impl Target {
                 crate::bitmap::sheet(&crate::bitmap::render(doc)?).write_to(&mut png, image::ImageFormat::Png)?;
                 Ok(png.into_inner())
             }
+            Target::Labelburg(_) => crate::labelburg::pack(&crate::bitmap::render(doc)?),
             _ => render(doc, cut),
         }
     }
 
-    /// Envoie des octets ESC/POS déjà prêts (ticket mis en file d'attente, par exemple).
+    /// Envoie un ticket déjà prêt (voir `render`), sorti de la file d'attente par exemple.
     pub fn write(&self, bytes: &[u8]) -> Result<()> {
+        self.write_titled(bytes, "Ticket")
+    }
+
+    /// Pareil, avec le nom du ticket pour les destinations qui tiennent un historique.
+    pub fn write_titled(&self, bytes: &[u8], title: &str) -> Result<()> {
         match self {
+            Target::Labelburg(server) => server.write(bytes, title),
             Target::Tcp(addr) => {
                 let mut stream = connect(addr, Duration::from_secs(5))?;
                 stream.set_write_timeout(Some(WRITE_TIMEOUT))?;
@@ -86,6 +102,7 @@ impl Target {
                 Some(if connect(addr, Duration::from_millis(1500)).is_ok() { Status::Ready } else { Status::Missing })
             }
             Target::Dump(_) | Target::Png(_) => Some(Status::Ready),
+            Target::Labelburg(server) => Some(server.status()),
         }
     }
 }
@@ -97,6 +114,8 @@ pub enum Status {
     /// En erreur sans manquer de papier : en pratique, le capot ouvert (TM-T88V).
     CoverOpen,
     PaperOut,
+    /// Étiqueteuse : un autre rouleau que le 62 mm continu.
+    WrongRoll,
     /// Éteinte, débranchée ou injoignable.
     Missing,
 }
@@ -108,6 +127,7 @@ impl Status {
             Status::Ready => "ready",
             Status::CoverOpen => "cover_open",
             Status::PaperOut => "paper_out",
+            Status::WrongRoll => "wrong_roll",
             Status::Missing => "missing",
         }
     }
@@ -117,6 +137,7 @@ impl Status {
             Status::Ready => t("imprimante prête", "printer ready"),
             Status::CoverOpen => t("capot ouvert", "cover open"),
             Status::PaperOut => t("plus de papier", "out of paper"),
+            Status::WrongRoll => t("rouleau 62 mm continu requis", "62 mm continuous roll required"),
             Status::Missing => t("imprimante absente", "printer missing"),
         }
     }
@@ -171,6 +192,10 @@ pub type Done = Receiver<std::io::Result<()>>;
 pub struct Stalled(Mutex<Option<Done>>);
 
 impl Stalled {
+    pub fn new(done: Done) -> Self {
+        Self(Mutex::new(Some(done)))
+    }
+
     pub fn message() -> &'static str {
         t(
             "l'imprimante ne prend plus rien (capot, papier ?) : le ticket sortira quand elle sera prête",
@@ -225,7 +250,7 @@ fn write_device_within(path: &Path, bytes: &[u8], timeout: Duration) -> Result<(
     });
     match wait.recv_timeout(timeout) {
         Ok(result) => result.with_context(|| tr!("écriture sur {} impossible", "cannot write to {}", path.display())),
-        Err(RecvTimeoutError::Timeout) => Err(Stalled(Mutex::new(Some(wait))).into()),
+        Err(RecvTimeoutError::Timeout) => Err(Stalled::new(wait).into()),
         Err(RecvTimeoutError::Disconnected) => {
             anyhow::bail!("{}", tr!("écriture sur {} interrompue", "writing to {} interrupted", path.display()))
         }

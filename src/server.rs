@@ -255,8 +255,8 @@ impl App {
     /// (compte créé en ligne de commande pendant que le serveur tourne, par exemple).
     /// Imprime un ticket construit par Printr lui-même (configuration), sans historique.
     pub fn print_doc(&self, doc: &crate::doc::Doc) -> Result<()> {
-        let bytes = crate::output::render(doc, true)?;
         let printer = self.printer.lock().unwrap_or_else(|e| e.into_inner());
+        let bytes = printer.render(doc, true)?;
         printer.write(&bytes)
     }
 
@@ -281,7 +281,7 @@ impl App {
         let paper_mm = crate::raster::paper_mm(doc.height_dots()).round() as u32;
         // Gardé jusqu'à l'historique : un envoi en suspens y est noté avant qu'on puisse le solder.
         let printer = self.printer.lock().unwrap_or_else(|e| e.into_inner());
-        let (failure, queued) = match crate::output::render(&doc, ticket.cut) {
+        let (failure, queued) = match printer.render(&doc, ticket.cut) {
             Err(e) => (Some(format!("{e:#}")), None),
             Ok(bytes) => {
                 // Un ticket précédent encore en suspens : celui-ci attend son tour dans la file. Plus de
@@ -294,7 +294,7 @@ impl App {
                 let sent = match status {
                     _ if busy => Err(anyhow::anyhow!("{}", busy_reason())),
                     Some(status) if status != Status::Ready => Err(anyhow::anyhow!("{}", status.message())),
-                    _ => printer.write(&bytes),
+                    _ => printer.write_titled(&bytes, label),
                 };
                 match sent {
                     Ok(()) => (None, None),
@@ -307,6 +307,8 @@ impl App {
                         }
                         (None, None)
                     }
+                    // Refusé, échoué ou peut-être déjà sorti : le remettre en file risquerait un doublon.
+                    Err(e) if e.is::<crate::labelburg::Final>() => (Some(format!("{e:#}")), None),
                     Err(e) => {
                         if !busy && self.printer_status() == Status::Ready {
                             self.set_printer_status(Status::Missing);
@@ -448,7 +450,7 @@ impl App {
             } else {
                 match crate::store::load_job(&job.id) {
                     None => Err(t("ticket en attente perdu", "queued ticket lost").to_owned()),
-                    Some(bytes) => match printer.write(&bytes) {
+                    Some(bytes) => match printer.write_titled(&bytes, &job.label) {
                         Ok(()) => {
                             out_now = true;
                             Ok(())
@@ -467,6 +469,7 @@ impl App {
                             }
                             Ok(())
                         }
+                        Err(e) if e.is::<crate::labelburg::Final>() => Err(format!("{e:#}")),
                         // Toujours absente : on réessaiera au prochain tour.
                         Err(_) => {
                             self.set_printer_status(Status::Missing);

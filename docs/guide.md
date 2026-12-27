@@ -448,7 +448,7 @@ PRINTR_MQTT_DISCOVERY=homeassistant                      # optional: Home Assist
 | `printr/shopping` | to Printr | items for the shopping list, one per line |
 | `printr/paper/roll` | to Printr | a new roll is in (optional: its length in meters) |
 | `printr/result` | from Printr | the outcome of each message: `printed`, `queued`, `stalled`, `added` or `error` |
-| `printr/status` | from Printr, retained | `printer_ready`, `printer_status` (`ready`, `cover_open`, `paper_out`, `missing`), `stalled`, `queued`, `paper` (gauge: `remaining_mm`, `percent`, `low`…), `last_ticket`, `version` |
+| `printr/status` | from Printr, retained | `printer_ready`, `printer_status` (`ready`, `cover_open`, `paper_out`, `wrong_roll`, `missing`), `stalled`, `queued`, `paper` (gauge: `remaining_mm`, `percent`, `low`…), `last_ticket`, `version` |
 | `printr/availability` | from Printr, retained | `online`, or `offline` when Printr goes away |
 
 ```sh
@@ -516,7 +516,7 @@ second Printr device.
 With the [MQTT integration](https://www.home-assistant.io/integrations/mqtt/) set up on the same broker,
 Printr shows up by itself in Home Assistant as a **Printr** device (MQTT discovery), nothing to configure:
 
-- **sensors**: printer status (`ready`, `cover_open`, `paper_out`, `missing`), problem, paper left (%
+- **sensors**: printer status (`ready`, `cover_open`, `paper_out`, `wrong_roll`, `missing`), problem, paper left (%
   and meters), paper almost out, queued tickets, last ticket;
 - a **New roll** button, and a **Print a text** field;
 - **one button per shared ticket**, added, renamed or removed as the tickets change.

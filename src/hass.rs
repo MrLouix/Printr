@@ -93,7 +93,7 @@ pub fn entities(prefix: &str) -> Vec<(&'static str, &'static str, Value)> {
                     "state_topic": status,
                     "value_template": "{{ value_json.printer_status }}",
                     "device_class": "enum",
-                    "options": ["ready", "cover_open", "paper_out", "missing"],
+                    "options": ["ready", "cover_open", "paper_out", "wrong_roll", "missing"],
                     "icon": "mdi:printer-pos",
                 }),
             ),

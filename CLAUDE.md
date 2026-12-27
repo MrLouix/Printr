@@ -5,7 +5,7 @@ Fork de XNinety9/Printr qui imprime sur une Brother QL (rouleau continu 62 mm) �
 ## Branches
 - `master` : miroir de `upstream/master`, sans commit propre au fork.
 - `brother-ql` : le travail du fork. Y intégrer `upstream/master` à chaque version de l'auteur.
-- Code du fork dans des fichiers à part (`src/bitmap.rs`), retouches minimales ailleurs : on veut pouvoir proposer une PR.
+- Code du fork dans des fichiers à part (`src/bitmap.rs` pour le rendu, `src/labelburg.rs` pour l'envoi), retouches minimales ailleurs : on veut pouvoir proposer une PR.
 
 ## Règles
 - Licence Apache 2.0. Labelburg et brother_ql_next sont sous GPL-3.0 : passer par l'API HTTP, ne rien recopier de leur code.
@@ -17,5 +17,12 @@ Fork de XNinety9/Printr qui imprime sur une Brother QL (rouleau continu 62 mm) �
 ## Commandes
 - `cargo fmt && cargo clippy --all-targets && cargo test`
 - Voir un ticket sans imprimante : `cargo run -- --png /tmp/ticket.png print docs/demo/tickets/matin.json`
+
+- Imprimer par Labelburg : `PRINTR_LABELBURG` et `PRINTR_LABELBURG_PASSWORD` dans l'environnement, jamais dans les réglages de l'appli.
+
+## Échecs d'envoi (`src/labelburg.rs`)
+- Erreur ordinaire : rien n'est parti, la file de Printr réessaie.
+- `Stalled` : accepté par Labelburg, pas encore sorti ; suivi en arrière-plan.
+- `Final` : refusé, échoué ou état inconnu ; jamais renvoyé. Dans Labelburg, « Continuer » ne relance pas un ticket échoué, il débloque les suivants.
 
 Suivi : Linear PUN-21 et ses sous-tickets.

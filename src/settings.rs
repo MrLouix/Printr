@@ -101,7 +101,9 @@ pub fn load(data_file: Option<&Path>) {
 }
 
 pub fn is_locked(key: &str) -> bool {
+    // Labelburg passe avant les autres imprimantes : les choisir dans l'appli n'aurait aucun effet.
     LOCKED.get().is_some_and(|l| l.contains(key))
+        || (matches!(key, "PRINTR_TCP" | "PRINTR_DEVICE") && set_in_env("PRINTR_LABELBURG"))
 }
 
 /// Une valeur saisie dans l'appli, vérifiée et nettoyée ; la chaîne vide efface le réglage.
@@ -150,7 +152,9 @@ pub fn describe() -> Value {
     let items: Vec<Value> = SETTINGS
         .iter()
         .map(|(key, kind)| {
-            let current = std::env::var(key).ok().filter(|v| !v.is_empty());
+            // L'appli montre l'adresse de Labelburg là où elle montrerait celle de l'imprimante réseau.
+            let name = if *key == "PRINTR_TCP" && set_in_env("PRINTR_LABELBURG") { "PRINTR_LABELBURG" } else { key };
+            let current = std::env::var(name).ok().filter(|v| !v.is_empty());
             let value = if *kind == Kind::Secret { None } else { current.clone() };
             json!({ "key": key, "value": value, "set": current.is_some(), "locked": is_locked(key) })
         })
