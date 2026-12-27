@@ -1,0 +1,40 @@
+# Printr à côté de Labelburg, pour une Brother QL. L'image n'est pas publiée : la construire (voir
+# Dockerfile) ou la charger avec `docker load`.
+#   cp printr.env.example printr.env && chmod 600 printr.env     # puis y mettre le mot de passe de Labelburg
+#   docker compose up -d
+#   docker compose logs -f
+name: printr
+
+services:
+  printr:
+    image: printr-labelburg:local
+    pull_policy: never
+    container_name: printr
+    restart: unless-stopped
+    init: true # le serveur ne gère pas SIGTERM
+    env_file:
+      - path: ${PRINTR_ENV_FILE:-printr.env}
+        format: raw # un $ dans le mot de passe reste un $
+    environment:
+      PRINTR_LISTEN: 0.0.0.0:8080
+      TZ: ${TZ:-Europe/Paris}
+    ports:
+      - "${PRINTR_PORT:-8080}:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # Labelburg, sur le port 8013 de la même machine
+    volumes:
+      - data:/var/lib/printr
+      - cache:/var/cache/printr
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 768m
+    pids_limit: 256
+
+volumes:
+  data:
+  cache:

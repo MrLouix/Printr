@@ -3,3 +3,4 @@
 /_site
 /deploy/printr
 /deploy/printr.env
+/deploy/labelburg/printr.env

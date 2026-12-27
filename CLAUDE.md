@@ -19,6 +19,8 @@ Fork de XNinety9/Printr qui imprime sur une Brother QL (rouleau continu 62 mm) �
 - Voir un ticket sans imprimante : `cargo run -- --png /tmp/ticket.png print docs/demo/tickets/matin.json`
 
 - Imprimer par Labelburg : `PRINTR_LABELBURG` et `PRINTR_LABELBURG_PASSWORD` dans l'environnement, jamais dans les réglages de l'appli.
+- Image Docker : `docker build -f deploy/labelburg/Dockerfile -t printr-labelburg:local .`, puis `docker compose up -d` dans `deploy/labelburg/` avec `PRINTR_ENV_FILE=~/.config/printr-dev/printr.env`.
+- Image non publiée : Louis veut d'abord la tester. Ne pas activer GitHub Actions ni pousser sur GHCR sans son accord.
 
 ## Échecs d'envoi (`src/labelburg.rs`)
 - Erreur ordinaire : rien n'est parti, la file de Printr réessaie.
