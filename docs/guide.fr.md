@@ -750,9 +750,10 @@ PC858 (accents et €) et massicot (`GS V`). Si les accents manquent à l'impres
 | Autres imprimantes ESC/POS 80 mm à 203 dpi (Epson TM-T20, TM-m30, la plupart des autres marques) | 🟡 Devraient imprimer avec `PRINTR_PAPER_WIDTH=576` (sans, les tickets sont plus étroits et décentrés) ; les images demandent la prise en charge du raster |
 | Integral TPV-8370 (Ethernet) | 🟡 Imprime sur toute la largeur avec `PRINTR_PAPER_WIDTH=576` ; testée en v2.0.2 |
 | Imprimantes 58 mm | ❌ Non prises en charge : les tickets font 512 points de large |
-| Imprimantes sans ESC/POS (mode ligne Star, étiqueteuses, CUPS seulement) | ❌ Non prises en charge |
+| Brother QL, rouleau continu de 62 mm | 🟡 À travers [Labelburg](#brother-ql-avec-labelburg) ; testée avec son imprimante simulée seulement |
+| Autres imprimantes sans ESC/POS (mode ligne Star, autres étiqueteuses, CUPS seulement) | ❌ Non prises en charge |
 
-Trois façons de joindre l'imprimante :
+Trois façons de joindre une imprimante ESC/POS :
 
 - **USB** : `--device` (`/dev/usb/lp0` par défaut, par le pilote Linux `usblp`). Printr y lit aussi
   l'état de l'imprimante : capot ouvert, plus de papier, débranchée.
@@ -765,9 +766,67 @@ Vous avez essayé Printr sur une autre imprimante ? Dites-le dans les
 [discussions](https://github.com/XNinety9/Printr/discussions), avec ce qui a marché ou non : ce tableau
 s'enrichira de vos retours.
 
+### Brother QL avec Labelburg
+
+Printr peut imprimer sur une étiqueteuse **Brother QL** avec un **rouleau continu de 62 mm**, à travers
+[Labelburg](https://github.com/DL6ER/labelburg), un serveur d'étiquettes qui pilote l'imprimante. Printr
+dessine chaque ticket en image, 696 points de large à 300 dpi, et l'envoie à l'API HTTP de Labelburg ; il ne
+parle jamais lui-même à l'imprimante. Étiquettes et tickets peuvent donc partager la même machine.
+
+> Testé pour l'instant avec Labelburg 13.3.0 et son imprimante simulée seulement, pas sur une vraie Brother
+> QL. La netteté, la noirceur des photos, la coupe et la détection du rouleau restent à vérifier sur papier.
+
+Il faut un Labelburg déjà en service, une Brother QL qu'il prend en charge et un rouleau continu de 62 mm :
+noir sur blanc, ou noir et rouge (DK-22251), qui s'imprime alors en noir seulement.
+
+**Réglages.** Ils se font dans l'environnement du serveur (`/etc/printr.env`, ou le `printr.env` du
+conteneur), pas dans l'appli : le mot de passe part vers cette adresse. `PRINTR_LABELBURG` est prioritaire
+sur `PRINTR_TCP` et `PRINTR_DEVICE`.
+
+| Variable | Valeur |
+|---|---|
+| `PRINTR_LABELBURG` | adresse de Labelburg, par exemple `http://192.168.1.10:8013` |
+| `PRINTR_LABELBURG_PASSWORD` | mot de passe de Labelburg, s'il en a un |
+
+**En conteneur, à côté de Labelburg.** Aucune image n'est publiée : la construire depuis la racine du dépôt,
+puis la lancer depuis [`deploy/labelburg/`](../deploy/labelburg/compose.yaml) (Docker Compose 2.30 ou plus) :
+
+```sh
+docker build -f deploy/labelburg/Dockerfile -t printr-labelburg:local .
+cd deploy/labelburg
+cp printr.env.example printr.env && chmod 600 printr.env   # puis y mettre le mot de passe de Labelburg
+docker compose up -d
+docker compose logs -f
+```
+
+Le conteneur joint Labelburg sur le port 8013 de la même machine, sous le nom `host.docker.internal`.
+L'interface répond sur le port 8080, ou sur celui que fixe `PRINTR_PORT=8090` dans un fichier `.env` à côté
+de `compose.yaml`. Créer tout de suite le premier compte : c'est celui de l'administrateur.
+
+**Ce qu'affiche l'appli :**
+
+| Affichage | Ce qui se passe | Que faire |
+|---|---|---|
+| Imprimante absente, capot ouvert ou plus de papier | Les nouveaux tickets attendent dans Printr, 12 heures au plus | Vérifier l'imprimante, puis Labelburg, son adresse et son mot de passe : le journal donne la raison |
+| Mauvais rouleau | Les tickets attendent dans Printr | Poser un rouleau continu de 62 mm. Sans taille signalée par l'imprimante ou réglée dans Labelburg, Printr ne peut pas le savoir et imprime quand même |
+| Ticket accepté, pas encore sorti | Labelburg l'a pris ; Printr le suit pendant 24 heures au plus | Regarder l'imprimante et la file de Labelburg ; ne pas le réimprimer |
+| Échec | Printr ne le renvoie pas | Corriger la cause, puis le réimprimer depuis Printr. Dans Labelburg, « Continuer » ne relance pas le ticket échoué, il laisse passer les suivants |
+| État inconnu | La réponse s'est perdue : le ticket est peut-être sorti | Regarder l'imprimante avant de le réimprimer |
+
+Un ticket que Labelburg a accepté, ou a peut-être accepté, n'est **jamais renvoyé** automatiquement : il
+pourrait sortir deux fois.
+
+**Limites :** pas de rouge, pas d'autre largeur de rouleau, pas d'étiquettes prédécoupées.
+
+Pour voir un ticket sans imprimante, tel que Labelburg le recevrait :
+
+```sh
+printr --png ticket.png print examples/matin.json
+```
+
 ### Papier
 
-Printr utilise des rouleaux ordinaires de **papier thermique de 80 mm** ; un rouleau de 70 mm de
+Sur une imprimante ESC/POS, Printr utilise des rouleaux ordinaires de **papier thermique de 80 mm** ; un rouleau de 70 mm de
 diamètre fait environ 70 m. La plupart des papiers thermiques contiennent un révélateur chimique qui
 réagit à la chaleur : souvent du **BPA** (bisphénol A), interdit dans le papier thermique dans l'Union
 européenne depuis janvier 2020, et de plus en plus du **BPS**, son remplaçant, qui n'est pas interdit

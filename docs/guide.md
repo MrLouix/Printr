@@ -742,9 +742,10 @@ and €), and the cutter (`GS V`). If accents are missing from prints (some clon
 | Other 80 mm ESC/POS printers at 203 dpi (Epson TM-T20, TM-m30, most other brands) | 🟡 Should print with `PRINTR_PAPER_WIDTH=576` (without it, tickets are narrower and off-center); images need raster support |
 | Integral TPV-8370 (Ethernet) | 🟡 Prints full width with `PRINTR_PAPER_WIDTH=576`; tested on v2.0.2 |
 | 58 mm printers | ❌ Not supported: tickets are 512 dots wide |
-| Printers without ESC/POS (Star line mode, label printers, CUPS-only) | ❌ Not supported |
+| Brother QL, 62 mm continuous roll | 🟡 Through [Labelburg](#brother-ql-through-labelburg); tested with its simulated printer only |
+| Other printers without ESC/POS (Star line mode, other label printers, CUPS-only) | ❌ Not supported |
 
-Three ways to reach the printer:
+Three ways to reach an ESC/POS printer:
 
 - **USB**: `--device` (default `/dev/usb/lp0`, through the Linux `usblp` driver). Printr also reads
   the printer's state there: cover open, out of paper, unplugged.
@@ -756,9 +757,67 @@ Three ways to reach the printer:
 Tried Printr on another printer? Tell us in the [discussions](https://github.com/XNinety9/Printr/discussions), with
 what worked and what didn't: this table will grow with your feedback.
 
+### Brother QL through Labelburg
+
+Printr can print on a **Brother QL** label printer with a **62 mm continuous roll**, through
+[Labelburg](https://github.com/DL6ER/labelburg), a label server that drives the printer. Printr draws each
+ticket as an image, 696 dots wide at 300 dpi, and sends it to Labelburg's HTTP API; it never talks to the
+printer itself. Labels and tickets can therefore share the same printer.
+
+> So far, this has only been tested with Labelburg 13.3.0 and its simulated printer, not on a real Brother
+> QL. Sharpness, the darkness of photos, the cut and roll detection remain to be checked on paper.
+
+You need Labelburg already running, a Brother QL it supports, and a 62 mm continuous roll: black on white,
+or black and red (DK-22251), which prints in black only.
+
+**Settings.** They go in the server's environment (`/etc/printr.env`, or the container's `printr.env`), not
+in the app: the password is sent to that address. `PRINTR_LABELBURG` takes precedence over `PRINTR_TCP` and
+`PRINTR_DEVICE`.
+
+| Variable | Value |
+|---|---|
+| `PRINTR_LABELBURG` | Labelburg's address, for example `http://192.168.1.10:8013` |
+| `PRINTR_LABELBURG_PASSWORD` | Labelburg's password, if it has one |
+
+**In a container, next to Labelburg.** No image is published: build it from the root of the repository, then
+start it from [`deploy/labelburg/`](../deploy/labelburg/compose.yaml) (Docker Compose 2.30 or later):
+
+```sh
+docker build -f deploy/labelburg/Dockerfile -t printr-labelburg:local .
+cd deploy/labelburg
+cp printr.env.example printr.env && chmod 600 printr.env   # then put Labelburg's password in it
+docker compose up -d
+docker compose logs -f
+```
+
+The container reaches Labelburg on port 8013 of the same machine, as `host.docker.internal`. The app answers
+on port 8080, or on the one set by `PRINTR_PORT=8090` in a `.env` file next to `compose.yaml`. Create the
+first account right away: it is the administrator's.
+
+**What the app shows:**
+
+| Display | What happens | What to do |
+|---|---|---|
+| Printer missing, cover open or out of paper | New tickets wait in Printr, 12 hours at most | Check the printer, then Labelburg, its address and its password: the logs give the reason |
+| Wrong roll | Tickets wait in Printr | Load a 62 mm continuous roll. Without a size reported by the printer or set in Labelburg, Printr cannot tell and prints anyway |
+| Ticket accepted, not out yet | Labelburg has it; Printr follows it for up to 24 hours | Look at the printer and at Labelburg's queue; do not print it again |
+| Failed | Printr does not send it again | Fix the cause, then print it again from Printr. In Labelburg, “Continue” does not retry the failed ticket, it lets the following ones through |
+| Unknown outcome | The answer was lost: the ticket may have come out | Look at the printer before printing it again |
+
+A ticket that Labelburg has accepted, or may have accepted, is **never sent again** automatically: it could
+come out twice.
+
+**Limits:** no red, no other roll width, no die-cut labels.
+
+To see a ticket without a printer, as the image Labelburg would receive:
+
+```sh
+printr --png ticket.png print examples/matin.json
+```
+
 ### Paper
 
-Printr uses ordinary **80 mm thermal paper** rolls; a roll 70 mm in diameter holds about 70 m. Most thermal
+On an ESC/POS printer, Printr uses ordinary **80 mm thermal paper** rolls; a roll 70 mm in diameter holds about 70 m. Most thermal
 paper relies on a chemical developer that reacts to heat: often **BPA** (bisphenol A), banned in
 thermal paper in the European Union since January 2020, and more and more **BPS**, its replacement,
 which is not banned and raises the same questions. Since this paper ends up in everyone's hands,
