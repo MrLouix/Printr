@@ -5,6 +5,7 @@ edition = "2024"
 license = "Apache-2.0"
 
 [dependencies]
+ab_glyph = "0.2.33"
 anstream = "1.0.0"
 anstyle = "1.0.14"
 anyhow = "1.0.104"

@@ -1,5 +1,6 @@
 use std::io::Cursor;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result};
 use escpos::driver::Driver;
@@ -15,8 +16,50 @@ pub const PRINT_WIDTH: u32 = 512;
 /// Largeur du papier en points : 512 (TM-T88), ou 576 avec `PRINTR_PAPER_WIDTH=576` (la plupart
 /// des imprimantes 80 mm à 203 dpi). Les dessins gardent `PRINT_WIDTH` et sont centrés.
 pub fn paper_dots() -> u32 {
+    if is_label() {
+        return PRINT_WIDTH;
+    }
     static DOTS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *DOTS.get_or_init(|| if std::env::var("PRINTR_PAPER_WIDTH").is_ok_and(|v| v.trim() == "576") { 576 } else { 512 })
+}
+
+/// Largeur imprimable d'une étiqueteuse Brother QL sur rouleau de 62 mm, à 300 dpi.
+pub const LABEL_WIDTH: u32 = 696;
+
+static LABEL: AtomicBool = AtomicBool::new(false);
+
+/// Le ticket sera dessiné en image pour une étiqueteuse (voir `bitmap`) : à appeler au démarrage.
+pub fn use_label_printer() {
+    LABEL.store(true, Ordering::Relaxed);
+}
+
+fn is_label() -> bool {
+    LABEL.load(Ordering::Relaxed)
+}
+
+/// Largeur à laquelle les photos sont tramées : celle de l'imprimante, car un tramage ne supporte
+/// pas d'être agrandi ensuite.
+pub fn image_width() -> u32 {
+    if is_label() { LABEL_WIDTH } else { PRINT_WIDTH }
+}
+
+/// Dimensions d'une image sur la mise en page de 512 points.
+pub fn layout_size(img: &GrayImage) -> (u32, u32) {
+    if img.width() == LABEL_WIDTH {
+        (PRINT_WIDTH, scale_to(img.height(), PRINT_WIDTH, LABEL_WIDTH))
+    } else {
+        img.dimensions()
+    }
+}
+
+fn scale_to(value: u32, to: u32, from: u32) -> u32 {
+    (f64::from(value) * f64::from(to) / f64::from(from)).round().max(1.0) as u32
+}
+
+/// Longueur de papier, en millimètres, d'une hauteur en points de la mise en page.
+pub fn paper_mm(dots: u32) -> f64 {
+    let dpi = if is_label() { 300.0 * f64::from(PRINT_WIDTH) / f64::from(LABEL_WIDTH) } else { 180.0 };
+    f64::from(dots) * 25.4 / dpi
 }
 
 /// Hauteur des bandes envoyées en `GS v 0`, pour ne pas saturer le tampon de l'imprimante.
@@ -52,13 +95,18 @@ pub fn decode(bytes: &[u8]) -> Result<DynamicImage> {
 /// Prépare une image pour l'impression : fond blanc sous la transparence,
 /// réduction à la largeur imprimable, centrage, puis noir et blanc selon `dither`.
 pub fn prepare(img: &DynamicImage, dither: Dither) -> GrayImage {
-    let img =
-        if img.width() > PRINT_WIDTH { img.resize(PRINT_WIDTH, u32::MAX, FilterType::Lanczos3) } else { img.clone() };
+    prepare_to(img, dither, image_width())
+}
+
+fn prepare_to(img: &DynamicImage, dither: Dither, full: u32) -> GrayImage {
+    // Une petite image garde sa place sur le ticket : agrandie comme le reste de la mise en page.
+    let width = scale_to(img.width(), full, PRINT_WIDTH).min(full);
+    let img = if width == img.width() { img.clone() } else { img.resize(width, u32::MAX, FilterType::Lanczos3) };
 
     // Compose sur fond blanc pleine largeur, image centrée.
     let rgba = img.to_rgba8();
-    let offset = (PRINT_WIDTH - rgba.width()) / 2;
-    let mut gray = GrayImage::from_pixel(PRINT_WIDTH, rgba.height(), Luma([255]));
+    let offset = (full - rgba.width()) / 2;
+    let mut gray = GrayImage::from_pixel(full, rgba.height(), Luma([255]));
     for (x, y, p) in rgba.enumerate_pixels() {
         let [r, g, b, a] = p.0.map(u32::from);
         let luma = (299 * r + 587 * g + 114 * b) / 1000;
@@ -169,6 +217,16 @@ mod tests {
         let out = prepare(&img, Dither::FloydSteinberg);
         assert_eq!(out.dimensions(), (PRINT_WIDTH, 300));
         assert!(is_bilevel(&out));
+    }
+
+    #[test]
+    fn label_photos_are_dithered_at_their_final_width() {
+        for (width, printed) in [(100, 136), (512, 696), (1024, 696)] {
+            let img = DynamicImage::ImageRgba8(RgbaImage::from_pixel(width, 64, Rgba([0, 0, 0, 255])));
+            let out = prepare_to(&img, Dither::None, LABEL_WIDTH);
+            assert_eq!(out.width(), LABEL_WIDTH);
+            assert_eq!((0..LABEL_WIDTH).filter(|&x| out.get_pixel(x, 5).0[0] == 0).count(), printed);
+        }
     }
 
     #[test]

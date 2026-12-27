@@ -1311,7 +1311,7 @@ function Paper({ preview, loading }) {
 
 function PaperMeta({ preview }) {
   if (!preview) return null;
-  const cm = Math.round((preview.height_dots / 180) * 2.54);
+  const cm = Math.round((preview.height_mm ?? (preview.height_dots / 180) * 25.4) / 10);
   const failed = preview.reports.filter((r) => r.error).length;
   const count = preview.reports.length;
   return html`<div class="paper-meta">

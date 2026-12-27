@@ -23,6 +23,8 @@ pub enum Target {
     Device(PathBuf),
     Tcp(String),
     Dump(PathBuf),
+    /// Le ticket dessiné en image pour une étiqueteuse, dans un fichier PNG.
+    Png(PathBuf),
 }
 
 impl std::fmt::Display for Target {
@@ -30,7 +32,7 @@ impl std::fmt::Display for Target {
         match self {
             Target::Device(path) => write!(f, "{}", path.display()),
             Target::Tcp(addr) => write!(f, "tcp://{addr}"),
-            Target::Dump(path) => write!(f, "{} ({})", path.display(), t("fichier", "file")),
+            Target::Dump(path) | Target::Png(path) => write!(f, "{} ({})", path.display(), t("fichier", "file")),
         }
     }
 }
@@ -38,7 +40,19 @@ impl std::fmt::Display for Target {
 impl Target {
     /// Ouvre la destination, envoie le document puis la referme.
     pub fn send(&self, doc: &Doc, cut: bool) -> Result<()> {
-        self.write(&render(doc, cut)?)
+        self.write(&self.render(doc, cut)?)
+    }
+
+    /// Le ticket dans le format de la destination, à passer à `write`.
+    pub fn render(&self, doc: &Doc, cut: bool) -> Result<Vec<u8>> {
+        match self {
+            Target::Png(_) => {
+                let mut png = std::io::Cursor::new(Vec::new());
+                crate::bitmap::sheet(&crate::bitmap::render(doc)?).write_to(&mut png, image::ImageFormat::Png)?;
+                Ok(png.into_inner())
+            }
+            _ => render(doc, cut),
+        }
     }
 
     /// Envoie des octets ESC/POS déjà prêts (ticket mis en file d'attente, par exemple).
@@ -53,7 +67,7 @@ impl Target {
                 stream.flush()?;
                 Ok(())
             }
-            Target::Dump(path) => std::fs::write(path, bytes)
+            Target::Dump(path) | Target::Png(path) => std::fs::write(path, bytes)
                 .with_context(|| tr!("impossible de créer {}", "cannot create {}", path.display())),
             Target::Device(path) => write_device(path, bytes),
         }
@@ -71,7 +85,7 @@ impl Target {
             Target::Tcp(addr) => {
                 Some(if connect(addr, Duration::from_millis(1500)).is_ok() { Status::Ready } else { Status::Missing })
             }
-            Target::Dump(_) => Some(Status::Ready),
+            Target::Dump(_) | Target::Png(_) => Some(Status::Ready),
         }
     }
 }

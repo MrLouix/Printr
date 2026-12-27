@@ -257,7 +257,7 @@ impl Doc {
             .iter()
             .map(|op| match op {
                 Op::Line { style, .. } => (24 * style.size as u32 + 6).max(30),
-                Op::Image(img) => img.height(),
+                Op::Image(img) => raster::layout_size(img).1,
                 Op::Qr { data, size } => qr_modules(data.len()) * *size as u32 + 30,
                 Op::Feed(n) => 30 * *n as u32,
                 Op::Cut => 0,
@@ -332,8 +332,8 @@ impl Doc {
             Some(serde_json::json!({
                 "t": "image",
                 "src": format!("data:image/png;base64,{data}"),
-                "width": img.width(),
-                "height": img.height(),
+                "width": raster::layout_size(img).0,
+                "height": raster::layout_size(img).1,
             }))
         };
         let ops: Vec<serde_json::Value> = self
@@ -357,7 +357,7 @@ impl Doc {
                 Op::Cut => Some(serde_json::json!({ "t": "cut" })),
             })
             .collect();
-        serde_json::json!({ "ops": ops, "height_dots": self.height_dots(), "paper_dots": raster::paper_dots() })
+        serde_json::json!({ "ops": ops, "height_dots": self.height_dots(), "height_mm": raster::paper_mm(self.height_dots()), "paper_dots": raster::paper_dots() })
     }
 
     /// Aperçu sans couleurs (réponses HTTP, tests).

@@ -11,6 +11,7 @@ use clap::{ArgAction, CommandFactory, FromArgMatches, Parser, Subcommand};
 #[macro_use]
 mod i18n;
 mod backup;
+mod bitmap;
 mod blocks;
 mod cache;
 mod claude;
@@ -71,6 +72,10 @@ struct Cli {
     /// Écrit les octets ESC/POS dans ce fichier au lieu de l'imprimante
     #[arg(long, value_name = "FICHIER", conflicts_with_all = ["device", "tcp"])]
     dump: Option<PathBuf>,
+
+    /// Dessine le ticket pour une étiqueteuse de 62 mm (696 points) dans ce fichier PNG
+    #[arg(long, value_name = "FICHIER", conflicts_with_all = ["device", "tcp", "dump"])]
+    png: Option<PathBuf>,
 
     /// Envoie en TCP (imprimante réseau ou émulateur), ex. 127.0.0.1:9100, ou $PRINTR_TCP
     #[arg(long, value_name = "HÔTE:PORT", conflicts_with = "device")]
@@ -282,6 +287,7 @@ fn in_english(command: clap::Command) -> clap::Command {
         Some(match id {
             "device" => ("Printer device (default /dev/usb/lp0, or $PRINTR_DEVICE)", Some("PATH")),
             "dump" => ("Writes the ESC/POS bytes to this file instead of the printer", Some("FILE")),
+            "png" => ("Draws the ticket for a 62 mm label printer (696 dots) into this PNG file", Some("FILE")),
             "tcp" => {
                 ("Sends over TCP (network printer or emulator), e.g. 127.0.0.1:9100, or $PRINTR_TCP", Some("HOST:PORT"))
             }
@@ -382,6 +388,9 @@ fn main() -> ExitCode {
 /// /dev/usb/lp0. Les options l'emportent sur l'environnement.
 fn target(cli: &Cli) -> Target {
     let env = |name| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    if let Some(path) = &cli.png {
+        return Target::Png(path.clone());
+    }
     match (&cli.tcp, &cli.dump, &cli.device) {
         (Some(addr), _, _) => Target::Tcp(addr.clone()),
         (_, Some(path), _) => Target::Dump(path.clone()),
@@ -398,6 +407,9 @@ fn target(cli: &Cli) -> Target {
 fn run(cli: Cli) -> Result<()> {
     let start = Instant::now();
     let target = target(&cli);
+    if matches!(target, Target::Png(_)) {
+        raster::use_label_printer();
+    }
 
     // On prépare tout le ticket (y compris les requêtes réseau) avant d'ouvrir l'imprimante.
     let mut reports = Vec::new();

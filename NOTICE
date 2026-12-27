@@ -38,3 +38,9 @@ rendered to src/blocks/chess-pieces.png from a subset in assets/fonts/:
 
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/symbols)
 Licensed under the SIL Open Font License, Version 1.1 (assets/fonts/OFL.txt).
+
+----
+
+Printr includes the DejaVu Sans Mono fonts 2.37 (regular and bold, assets/fonts/), used to draw
+tickets as images for label printers. Their license is in assets/fonts/DejaVu-LICENSE.txt
+(Bitstream Vera and Arev fonts; DejaVu changes are in the public domain).

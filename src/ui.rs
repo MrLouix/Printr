@@ -29,7 +29,7 @@ pub fn duration(d: Duration) -> String {
 
 /// Longueur de papier lisible : « 12 cm », « 1,2 m ».
 fn paper_length(dots: u32) -> String {
-    let cm = dots as f64 / 180.0 * 2.54;
+    let cm = crate::raster::paper_mm(dots) / 10.0;
     if cm < 100.0 { format!("{cm:.0} cm") } else { decimal(format!("{:.1} m", cm / 100.0)) }
 }
 

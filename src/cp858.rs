@@ -79,6 +79,12 @@ fn encode_char(c: char, pc850: bool, out: &mut Vec<u8>) {
     }
 }
 
+/// Tous les caractères que `normalize` peut laisser passer, hors espaces et invisibles.
+#[cfg(test)]
+pub fn printable() -> impl Iterator<Item = char> {
+    ('!'..='~').chain(HIGH).filter(|c| !matches!(c, '\u{AD}' | '\u{A0}'))
+}
+
 /// Encode une chaîne en PC858 ; les caractères non représentables deviennent `?`.
 pub fn encode(text: &str) -> Vec<u8> {
     encode_for(text, is_pc850())
